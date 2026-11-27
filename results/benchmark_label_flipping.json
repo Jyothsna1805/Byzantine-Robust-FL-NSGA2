@@ -1,0 +1,30 @@
+[
+    {
+        "Method": "FedAvg (No Defense)",
+        "Final Accuracy (%)": "40.54%",
+        "Macro F1 (%)": "27.31%",
+        "Avg Byzantine Detection (%)": "0.0%",
+        "Time (s)": "7.1s"
+    },
+    {
+        "Method": "Trimmed Mean",
+        "Final Accuracy (%)": "51.42%",
+        "Macro F1 (%)": "41.60%",
+        "Avg Byzantine Detection (%)": "0.0%",
+        "Time (s)": "4.2s"
+    },
+    {
+        "Method": "Multi-Krum",
+        "Final Accuracy (%)": "52.99%",
+        "Macro F1 (%)": "46.95%",
+        "Avg Byzantine Detection (%)": "100.0%",
+        "Time (s)": "4.2s"
+    },
+    {
+        "Method": "Proposed NSGA-II (O1+O2+O3)",
+        "Final Accuracy (%)": "47.52%",
+        "Macro F1 (%)": "40.34%",
+        "Avg Byzantine Detection (%)": "100.0%",
+        "Time (s)": "4.7s"
+    }
+]
