@@ -25,22 +25,45 @@ IN = 72; W, H = 42*IN, 21*IN
 NAVY, TEAL, AMBER, RED = HexColor("#0B2545"), HexColor("#0E9AA7"), HexColor("#F2A900"), HexColor("#D1495B")
 INK, PAPER, PANEL, GREY = HexColor("#1B2430"), HexColor("#F4F7FA"), white, HexColor("#8A97A6")
 
-# ---- Fig. 2 from real per-round history (optional): put loss_history.json next to this script ----
+# ---- Build tables + Figs 1 & 2 from real per-round history (put loss_history.json next to this script) ----
 HIST = os.path.join(HERE, "loss_history.json")
+COST = "<b>Cost:</b> 42.0 s per 15-round run for NSGA-II vs. 39.2 s for Multi-Krum and 34.4 s for FedAvg."
 if os.path.exists(HIST):
     import json, matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     from PIL import Image as _Im
     hist = json.load(open(HIST)); rr = list(range(1, len(hist["fedavg"]["test_loss"])+1))
-    spec = [("fedavg", "FedAvg (No Defense)", "#d9534f", "--", "o", 2.4, 6), ("trimmed_mean", "Trimmed Mean", "#f0ad4e", "-.", "^", 2.4, 6),
-            ("krum", "Multi-Krum", "#5bc0de", ":", "s", 2.6, 6), ("nsga2", "Proposed NSGA-II (O1+O2+O3)", "#2e6da4", "-", "D", 2.6, 6)]
-    fig, ax = plt.subplots(figsize=(7, 5))
-    for k, lab, col, ls, mk, lw, ms in spec:
-        ax.plot(rr, hist[k]["test_loss"], color=col, ls=ls, marker=mk, lw=lw, ms=ms, label=lab)
-    ax.set_yscale("log"); ax.set_title("Global Test Loss vs. Communication Rounds", fontsize=14)
-    ax.set_xlabel("Communication Round", fontsize=13); ax.set_ylabel("Cross-Entropy Loss (log scale)", fontsize=13)
-    ax.grid(True, which="both", ls="--", alpha=0.5); ax.legend(loc="upper left", fontsize=11); ax.tick_params(labelsize=11)
-    fig.tight_layout(); fig.savefig(os.path.join(HERE, "loss.png"), dpi=300, facecolor="white"); plt.close(fig)
-    _im = _Im.open(os.path.join(HERE, "loss.png")).convert("RGB"); _im.resize((1500, int(1500*_im.height/_im.width)), _Im.LANCZOS).save(os.path.join(HERE, "loss.png"))
+    spec = [("fedavg", "FedAvg (No Defense)", "#d9534f", "--", "o", 2.4), ("trimmed_mean", "Trimmed Mean", "#f0ad4e", "-.", "^", 2.4),
+            ("krum", "Multi-Krum", "#5bc0de", ":", "s", 2.6), ("nsga2", "Proposed NSGA-II (O1+O2+O3)", "#2e6da4", "-", "D", 2.6)]
+    def _plot(key, fname, title, ylabel, log, scale=1.0, loc="upper left"):
+        fig, ax = plt.subplots(figsize=(7, 5))
+        for k, lab, col, ls, mk, lw in spec:
+            ax.plot(rr, [v*scale for v in hist[k][key]], color=col, ls=ls, marker=mk, lw=lw, ms=6, label=lab)
+        if log: ax.set_yscale("log")
+        ax.set_title(title, fontsize=14); ax.set_xlabel("Communication Round", fontsize=13); ax.set_ylabel(ylabel, fontsize=13)
+        ax.grid(True, which="both", ls="--", alpha=0.5); ax.tick_params(labelsize=11)
+        if log: ax.legend(loc=loc, fontsize=11)
+        else: ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, fontsize=11, frameon=False)
+        fig.tight_layout(); fig.savefig(os.path.join(HERE, fname), dpi=300, facecolor="white", bbox_inches="tight"); plt.close(fig)
+        im = _Im.open(os.path.join(HERE, fname)).convert("RGB"); im.resize((1500, int(1500*im.height/im.width)), _Im.LANCZOS).save(os.path.join(HERE, fname))
+    _plot("test_acc", "acc.png", "Global Test Accuracy vs. Communication Rounds", "Test Accuracy (%)", False, 100.0, "lower right")
+    _plot("test_loss", "loss.png", "Global Test Loss vs. Communication Rounds", "Cross-Entropy Loss (log scale)", True)
+    if all("summary" in hist[k] for k, *_ in spec):
+        names = ["FedAvg (no defense)", "Trimmed Mean", "Multi-Krum", "Proposed NSGA-II (O1+O2+O3)"]
+        RESULTS = [(n, "%.2f" % hist[k]["summary"]["acc"], "%.2f" % hist[k]["summary"]["f1"], "%.2f" % hist[k]["summary"]["loss"],
+                    "%.1f" % hist[k]["summary"]["det"]) for n, (k, *_r) in zip(names, spec)]
+        t = [hist[k]["summary"]["time"] for k in ("nsga2", "krum", "fedavg")]
+        COST = "<b>Cost:</b> %.1f s per 15-round run for NSGA-II vs. %.1f s for Multi-Krum and %.1f s for FedAvg." % tuple(t)
+
+# ---- result-dependent wording (always matches the table) ----
+_fa, _tm, _mk, _ns = [float(r[1]) for r in RESULTS]; _det = RESULTS[3][4]; _loss = RESULTS[3][3]
+_bn, _bv = max([("Trimmed Mean", _tm), ("Multi-Krum", _mk), ("FedAvg", _fa)], key=lambda t: t[1])
+_d = _ns - _bv
+OBS1 = "<b>NSGA-II: %.2f%%</b>, %s, loss %s." % (_ns, ("+%.1f pts over best baseline (%s)" % (_d, _bn)) if _d > 0 else ("%.1f pts below %s" % (-_d, _bn)), _loss)
+OBS2 = "<b>FedAvg collapses</b> to %.2f%% (loss %s); Trimmed Mean %.2f%%, Multi-Krum %.2f%%." % (_fa, RESULTS[0][3], _tm, _mk)
+OBS3 = "<b>%s%% of attackers</b> detected by NSGA-II." % _det
+CONC = ("Tri-objective NSGA-II aggregation <b>isolates Byzantine clients (%s%% detection)</b> and reaches <b>%.2f%% accuracy</b> under sign-inversion "
+        "(30%% Byzantine), versus %.2f%% (Multi-Krum), %.2f%% (Trimmed Mean) and %.2f%% (FedAvg).") % (_det, _ns, _mk, _tm, _fa)
+CONTRIB = "<b>%.2f%% accuracy and %s%% attacker detection</b> under sign-inversion (30%% Byzantine)." % (_ns, _det)
 
 c = canvas.Canvas(os.path.join(HERE, "BTP_Poster_Jyothsna.pdf"), pagesize=(W, H))
 c.setTitle("BTP Poster - " + NAME); c.setAuthor(NAME)
@@ -129,7 +152,7 @@ text(x, yt, w, h, [
  ("b", "<b>Tri-objective scoring</b> of every client update (descent alignment, directional consensus, server-side loss)."),
  ("b", "<b>NSGA-II with constrained domination</b> as a safety barrier against exploding updates."),
  ("b", "End-to-end <b>PyTorch simulation</b> on UCI HAR with 30 Non-IID mobile clients and four attack types."),
- ("b", "<b>80.61% accuracy and 100% attacker detection</b> under sign-inversion (30% Byzantine)."),
+ ("b", CONTRIB),
 ])
 
 # 2. Method
@@ -166,7 +189,7 @@ text(x, dy-dh-18, w, h-(yt-(dy-dh-18)), [
  ("b", "<b>O3 Server validation loss:</b> loss of the model after applying the update, on a small clean server set."),
  ("b", "<b>NSGA-II with Deb's constrained domination:</b> updates with exploding validation loss are pushed to dominated fronts; only the best fronts are aggregated."),
  ("b", "<b>Setup:</b> 10 clients per round, 30% Byzantine, 15 rounds; baselines FedAvg, Trimmed Mean, Multi-Krum."),
- ("b", "<b>Cost:</b> 42.0 s per 15-round run for NSGA-II vs. 39.2 s for Multi-Krum and 34.4 s for FedAvg."),
+ ("b", COST),
 ], size=29)
 
 # 3. Results
@@ -175,7 +198,7 @@ h3, hc, h4 = 7.4*IN, 2.1*IN, 2.5*IN
 h5 = BH-h3-hc-h4-3*GP
 x, yt, w, h = section(x3, top, cw[2], h3, 3, "Experimental Observations")
 ch = 3.0*IN
-ims = [("acc.png", "Fig. 1  Test accuracy vs. rounds"), ("loss.png", "Fig. 2  Test loss vs. rounds (log scale)" if os.path.exists(HIST) else "Fig. 2  Final test loss, 15 rounds (log scale)"), ("par.png", "Fig. 3  Byzantine isolation (O1 x O2 x O3)")]
+ims = [("acc.png", "Fig. 1  Test accuracy vs. rounds"), ("loss.png", "Fig. 2  Test loss vs. rounds (log scale)"), ("par.png", "Fig. 3  Byzantine isolation (O1 x O2 x O3)")]
 loaded = [ImageReader(os.path.join(HERE, f)) for f, _ in ims]
 wds = [ch*i.getSize()[0]/i.getSize()[1] for i in loaded]
 gap = (w-sum(wds))/(len(wds)-1); cxp = x
@@ -198,14 +221,14 @@ for r, row in enumerate(RESULTS):
     for i, t in enumerate(row): c.drawString(cols[i]+8, yy+12, t)
 ox = x+tw+30
 text(ox, ty+14, x+w-ox, rh*5+14, [
- ("b", "<b>NSGA-II: 80.61%</b>, +8.9 pts over Multi-Krum, lowest loss (0.43)."),
- ("b", "<b>FedAvg diverges</b>; Trimmed Mean fails."),
- ("b", "<b>100% of attackers</b> detected by NSGA-II."),
+ ("b", OBS1),
+ ("b", OBS2),
+ ("b", OBS3),
 ])
 
 # Conclusion
 x, yt, w, h = section(x3, top-h3-GP, cw[2], hc, "C", "Conclusion")
-text(x, yt, w, h, [("p", "Tri-objective NSGA-II aggregation <b>isolates Byzantine clients (100% detection)</b> and reaches <b>80.61% accuracy</b> under sign-inversion, beating Multi-Krum (71.69%) while FedAvg and Trimmed Mean fail.")], size=25)
+text(x, yt, w, h, [("p", CONC)], size=25)
 
 # 4. Plan for future
 x, yt, w, h = section(x3, top-h3-hc-2*GP, cw[2], h4, 4, "Plan for Future")
