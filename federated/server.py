@@ -131,7 +131,7 @@ class FLServer:
             global_update = aggregate_fedavg(flat_updates)
             
         elif self.defense_method == "trimmed_mean":
-            global_update = aggregate_trimmed_mean(flat_updates, trim_ratio=self.config.o1_trim_ratio)
+            global_update = aggregate_trimmed_mean(flat_updates, trim_ratio=self.config.baseline_trim_ratio)
             
         elif self.defense_method == "krum":
             num_byz_est = len(byz_indices)

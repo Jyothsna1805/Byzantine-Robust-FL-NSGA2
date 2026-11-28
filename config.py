@@ -33,6 +33,7 @@ class FLConfig:
 
     # Objective 1 (O1) Parameters - Min-Norm QP
     o1_trim_ratio: float = 0.2
+    baseline_trim_ratio: float = 0.3  # Trimmed Mean baseline: trim >= Byzantine fraction
 
     # Objective 2 (O2) Parameters - Top-R Layer-wise Cosine Dissimilarity
     o2_top_r: float = 0.3  # Top 30% magnitude parameters per layer
